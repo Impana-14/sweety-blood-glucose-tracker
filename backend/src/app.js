@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 
 const authRoutes = require('./routes/authRoutes');
+const readingRoutes = require('./routes/readingRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 const app = express();
 
@@ -19,6 +21,8 @@ app.get('/api/health', (req, res) => {
 
 // Authentication routes
 app.use('/api/auth', authRoutes);
+app.use('/api/readings', readingRoutes);
+app.use('/api/reports', reportRoutes);  
 
 // Handle unknown routes
 app.use((req, res) => {
