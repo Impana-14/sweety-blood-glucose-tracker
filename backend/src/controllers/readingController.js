@@ -164,10 +164,33 @@ const createReading = async (req, res) => {
 
 
 // Get all glucose readings for the authenticated user
+
 const getReadings = async (req, res) => {
     try {
         const userId = req.user.id;
 
+        // Get and validate pagination parameters
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+
+        const allowedLimits = [5, 10, 25, 50];
+        const requestedLimit = parseInt(req.query.limit, 10) || 5;
+
+        const limit = allowedLimits.includes(requestedLimit)
+            ? requestedLimit
+            : 5;
+
+        const offset = (page - 1) * limit;
+
+        // Get total number of readings for the logged-in user
+        const countResult = await pool.query(
+            'SELECT COUNT(*) FROM readings WHERE user_id = $1',
+            [userId]
+        );
+
+        const totalReadings = Number(countResult.rows[0].count);
+        const totalPages = Math.ceil(totalReadings / limit);
+
+        // Get readings for the requested page
         const result = await pool.query(
             `SELECT id,
                 TO_CHAR(reading_date, 'YYYY-MM-DD') AS reading_date,
@@ -183,14 +206,21 @@ const getReadings = async (req, res) => {
                           WHEN 'After breakfast' THEN 2
                           WHEN 'After lunch' THEN 3
                           WHEN 'After dinner' THEN 4
-                      END ASC`,
-            [userId]
+                      END ASC
+             LIMIT $2 OFFSET $3`,
+            [userId, limit, offset]
         );
 
         return res.status(200).json({
             success: true,
-            count: result.rows.length,
+            count: totalReadings,
             readings: result.rows,
+            pagination: {
+                currentPage: page,
+                totalPages,
+                totalReadings,
+                limit,
+            },
         });
 
     } catch (error) {
@@ -202,7 +232,6 @@ const getReadings = async (req, res) => {
         });
     }
 };
-
 
 // Update an existing glucose reading
 const updateReading = async (req, res) => {

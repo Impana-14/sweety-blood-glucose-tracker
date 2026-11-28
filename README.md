@@ -21,6 +21,15 @@ A full-stack web application that allows users to securely record, manage, and m
 - Maximum of four readings per day.
 - One reading per time slot per day.
 
+### Reading History and Pagination
+- Server-side pagination for glucose reading history.
+- Default of five readings per page.
+- Adjustable page sizes: 5, 10, 25, and 50 readings.
+- Previous and Next navigation.
+- Displays total reading count and current page information.
+- Automatically refreshes reading history after adding, updating, or deleting a reading.
+- User-specific database filtering is maintained during pagination.
+
 ### Validation
 - Required fields validation.
 - Glucose values must be whole numbers between 40 and 600 mg/dl.
@@ -253,7 +262,6 @@ The backend automated tests, frontend lint checks, and production build have bee
 - The application uses JWT authentication and bcrypt password hashing.
 
 Potential future improvements:
-- Add pagination for larger reading histories.
 - Add monthly glucose trend charts.
 - Expand automated test coverage with additional backend API tests and frontend component tests using React Testing Library.
 - Introduce Docker-based deployment.

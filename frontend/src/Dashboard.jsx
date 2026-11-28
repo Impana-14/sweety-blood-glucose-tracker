@@ -16,10 +16,19 @@ const initialForm = {
 
 function Dashboard({ user, onLogout }) {
     const [readings, setReadings] = useState([]);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(5);
+    const [pagination, setPagination] = useState({
+        currentPage: 1,
+        totalPages: 0,
+        totalReadings: 0,
+        limit: 5,
+    });
     const [form, setForm] = useState(initialForm);
     const [editingId, setEditingId] = useState(null);
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState('');
+    const [messageType, setMessageType] = useState('');
     const [reportType, setReportType] = useState('daily');
     const [reportDate, setReportDate] = useState(getToday());
     const [reportData, setReportData] = useState(null);
@@ -30,11 +39,14 @@ function Dashboard({ user, onLogout }) {
 
     const fetchReadings = useCallback(async () => {
         try {
-            const response = await fetch(`${API_BASE_URL}/readings`, {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            });
+            const response = await fetch(
+                `${API_BASE_URL}/readings?page=${currentPage}&limit=${pageSize}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
 
             const data = await response.json();
 
@@ -42,11 +54,24 @@ function Dashboard({ user, onLogout }) {
                 throw new Error(data.message || 'Unable to load readings.');
             }
 
+            const paginationData = data.pagination;
+
+            // Handle cases where the current page no longer exists
+            if (
+                currentPage > paginationData.totalPages &&
+                (paginationData.totalPages > 0 || currentPage > 1)
+            ) {
+                setCurrentPage(Math.max(1, paginationData.totalPages));
+                return;
+            }
+
             setReadings(data.readings || []);
+            setPagination(paginationData);
         } catch (error) {
+            setMessageType('error');
             setMessage(error.message);
         }
-    }, [token]);
+    }, [token, currentPage, pageSize]);
 
     const fetchReport = async () => {
         setReportLoading(true);
@@ -81,6 +106,19 @@ function Dashboard({ user, onLogout }) {
         Promise.resolve().then(fetchReadings);
     }, [fetchReadings]);
 
+    useEffect(() => {
+        if (messageType !== 'success' || !message) {
+            return;
+        }
+
+        const timeoutId = window.setTimeout(() => {
+            setMessage('');
+            setMessageType('');
+        }, 3000);
+
+        return () => window.clearTimeout(timeoutId);
+    }, [message, messageType]);
+
     const handleInputChange = (event) => {
         const { name, value } = event.target;
 
@@ -89,11 +127,13 @@ function Dashboard({ user, onLogout }) {
             [name]: value,
         }));
         setMessage('');
+        setMessageType('');
     };
 
     const handleSubmit = async (event) => {
         event.preventDefault();
         setMessage('');
+        setMessageType('');
         setLoading(true);
 
         try {
@@ -119,6 +159,7 @@ function Dashboard({ user, onLogout }) {
                 throw new Error(data.message || 'Unable to save reading.');
             }
 
+            setMessageType('success');
             setMessage(
                 editingId
                     ? 'Glucose reading updated successfully.'
@@ -128,8 +169,13 @@ function Dashboard({ user, onLogout }) {
             setForm(initialForm);
             setEditingId(null);
 
-            await fetchReadings();
+            if (currentPage !== 1) {
+                setCurrentPage(1);
+            } else {
+                await fetchReadings();
+            }
         } catch (error) {
+            setMessageType('error');
             setMessage(error.message);
         } finally {
             setLoading(false);
@@ -146,6 +192,7 @@ function Dashboard({ user, onLogout }) {
         });
 
         setMessage('');
+        setMessageType('');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -170,9 +217,11 @@ function Dashboard({ user, onLogout }) {
                 throw new Error(data.message || 'Unable to delete reading.');
             }
 
+            setMessageType('success');
             setMessage('Glucose reading deleted successfully.');
             await fetchReadings();
         } catch (error) {
+            setMessageType('error');
             setMessage(error.message);
         }
     };
@@ -181,6 +230,7 @@ function Dashboard({ user, onLogout }) {
         setEditingId(null);
         setForm(initialForm);
         setMessage('');
+        setMessageType('');
     };
 
     return (
@@ -253,7 +303,11 @@ function Dashboard({ user, onLogout }) {
                         </div>
 
                         {message && (
-                            <p className="form-message" role="alert">
+                            <p
+                                className={`form-message ${messageType}`}
+                                role={messageType === 'error' ? 'alert' : 'status'}
+                                aria-live="polite"
+                            >
                                 {message}
                             </p>
                         )}
@@ -285,9 +339,28 @@ function Dashboard({ user, onLogout }) {
                 </section>
 
                 <section className="dashboard-card">
+
                     <div className="section-heading">
                         <h2>Glucose Readings</h2>
-                        <span>{readings.length} total readings</span>
+                        <span>{pagination.totalReadings} total readings</span>
+                    </div>
+
+                    <div className="pagination-top-controls">
+                        <label htmlFor="pageSize">Rows per page:</label>
+
+                        <select
+                            id="pageSize"
+                            value={pageSize}
+                            onChange={(event) => {
+                                setPageSize(Number(event.target.value));
+                                setCurrentPage(1);
+                            }}
+                        >
+                            <option value={5}>5</option>
+                            <option value={10}>10</option>
+                            <option value={25}>25</option>
+                            <option value={50}>50</option>
+                        </select>
                     </div>
 
                     {readings.length === 0 ? (
@@ -337,6 +410,44 @@ function Dashboard({ user, onLogout }) {
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+
+                    )}
+
+                    {pagination.totalReadings > 0 && (
+                        <div className="pagination-controls">
+                            <span className="pagination-info">
+                                Showing {((currentPage - 1) * pageSize) + 1}
+                                {' - '}
+                                {Math.min(
+                                    currentPage * pageSize,
+                                    pagination.totalReadings
+                                )}
+                                {' of '}
+                                {pagination.totalReadings} readings
+                            </span>
+
+                            <div className="pagination-navigation">
+                                <button
+                                    className="pagination-button"
+                                    onClick={() => setCurrentPage((previous) => previous - 1)}
+                                    disabled={currentPage <= 1}
+                                >
+                                    Previous
+                                </button>
+
+                                <span>
+                                    Page {currentPage} of {pagination.totalPages}
+                                </span>
+
+                                <button
+                                    className="pagination-button"
+                                    onClick={() => setCurrentPage((previous) => previous + 1)}
+                                    disabled={currentPage >= pagination.totalPages}
+                                >
+                                    Next
+                                </button>
+                            </div>
                         </div>
                     )}
                 </section>
