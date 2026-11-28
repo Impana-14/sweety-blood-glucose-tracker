@@ -309,7 +309,7 @@ const getPreviousMonthReport = async (req, res) => {
             });
         }
 
-        const values = readings.map((reading) => reading.value);
+        const values = readings.map((reading) => Number(reading.value));
 
         const highest = Math.max(...values);
         const lowest = Math.min(...values);

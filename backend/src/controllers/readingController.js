@@ -93,24 +93,7 @@ const createReading = async (req, res) => {
                 message: 'Date cannot be in the future.',
             });
         }
-
-        // Check whether this user already has a reading for this slot and date
-        const existingReading = await pool.query(
-            `SELECT id FROM readings
-             WHERE user_id = $1
-             AND reading_date = $2
-             AND time_slot = $3`,
-            [userId, reading_date, time_slot]
-        );
-
-        if (existingReading.rows.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: `You already have an ${time_slot} reading for this date.`,
-            });
-        }
-
-        // Check daily reading limit
+        // Check daily reading limit first
         const countResult = await pool.query(
             `SELECT COUNT(*) AS total
              FROM readings
@@ -125,6 +108,25 @@ const createReading = async (req, res) => {
                 message: 'You can add only 4 readings per day.',
             });
         }
+
+        // Check whether this user already has a reading for this slot and date
+        const existingReading = await pool.query(
+            `SELECT id FROM readings
+             WHERE user_id = $1
+             AND reading_date = $2
+             AND time_slot = $3`,
+            [userId, reading_date, time_slot]
+        );
+
+        if (existingReading.rows.length > 0) {
+            const article = time_slot === 'Morning' ? 'a' : 'an';
+
+            return res.status(409).json({
+                success: false,
+                message: `You already have ${article} ${time_slot} reading for this date.`,
+            });
+        }
+
 
         // Save reading in PostgreSQL
         const result = await pool.query(
@@ -200,6 +202,7 @@ const getReadings = async (req, res) => {
         });
     }
 };
+
 
 // Update an existing glucose reading
 const updateReading = async (req, res) => {
@@ -319,6 +322,24 @@ const updateReading = async (req, res) => {
             });
         }
 
+        // Enforce the maximum of four readings per day
+        // Exclude the current reading from the count
+        const countResult = await pool.query(
+            `SELECT COUNT(*) AS total
+             FROM readings
+             WHERE user_id = $1
+             AND reading_date = $2
+             AND id <> $3`,
+            [userId, reading_date, readingId]
+        );
+
+        if (Number(countResult.rows[0].total) >= 4) {
+            return res.status(400).json({
+                success: false,
+                message: 'You can add only 4 readings per day.',
+            });
+        }
+
         // Prevent duplicate readings, excluding the current reading
         const duplicateCheck = await pool.query(
             `SELECT id FROM readings
@@ -335,23 +356,6 @@ const updateReading = async (req, res) => {
             return res.status(409).json({
                 success: false,
                 message: `You already have ${article} ${time_slot} reading for this date.`,
-            });
-        }
-
-        // Enforce the maximum of four readings per day
-        const countResult = await pool.query(
-            `SELECT COUNT(*) AS total
-             FROM readings
-             WHERE user_id = $1
-             AND reading_date = $2
-             AND id <> $3`,
-            [userId, reading_date, readingId]
-        );
-
-        if (Number(countResult.rows[0].total) >= 4) {
-            return res.status(400).json({
-                success: false,
-                message: 'You can add only 4 readings per day.',
             });
         }
 
